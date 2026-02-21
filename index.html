@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ziya Daily Glow Foundation Tester</title>
+<style>
+  body {
+    margin:0;
+    font-family:'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    background: linear-gradient(135deg, #f5f7fa, #c3cfe2);
+    color:#333;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    justify-content:flex-start;
+    min-height:100vh;
+    padding:20px;
+  }
+
+  h1 {
+    margin-top:10px;
+    font-size:28px;
+    color:#ff8c00;
+    text-shadow: 1px 1px 2px rgba(0,0,0,0.2);
+  }
+
+  #startBtn, #captureBtn {
+    margin:20px;
+    padding:12px 25px;
+    font-size:16px;
+    cursor:pointer;
+    border:none;
+    border-radius:8px;
+    background:#ff8c00;
+    color:white;
+    box-shadow: 0 4px 6px rgba(0,0,0,0.2);
+    transition: background 0.3s;
+  }
+  #startBtn:hover, #captureBtn:hover { background:#e07b00; }
+
+  #resultPhoto {
+    margin-top:20px;
+    border-radius:12px;
+    border:2px solid #ff8c00;
+    box-shadow: 0 6px 12px rgba(0,0,0,0.2);
+  }
+
+  #info {
+    margin-top:15px;
+    font-size:18px;
+    text-align:center;
+    background: rgba(255,255,255,0.8);
+    padding:10px 15px;
+    border-radius:8px;
+    box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+  }
+
+  #foundationBox {
+    margin-top:15px;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+  }
+
+  .colorBox {
+    width:70px;
+    height:70px;
+    border-radius:10px;
+    border:1px solid #aaa;
+    margin-bottom:8px;
+    box-shadow: 0 3px 6px rgba(0,0,0,0.15);
+  }
+</style>
+</head>
+<body>
+
+<h1>Ziya Daily Glow Foundation</h1>
+
+<button id="startBtn">Start Camera</button>
+<video id="camera" autoplay playsinline></video>
+<canvas id="canvas"></canvas>
+<button id="captureBtn" style="display:none;">Capture Skin Patch</button>
+
+<img id="resultPhoto" />
+<div id="info"></div>
+<div id="foundationBox"></div>
+
+<script>
+const startBtn = document.getElementById('startBtn');
+const video = document.getElementById('camera');
+const canvas = document.getElementById('canvas');
+const captureBtn = document.getElementById('captureBtn');
+const resultPhoto = document.getElementById('resultPhoto');
+const infoDiv = document.getElementById('info');
+const foundationBox = document.getElementById('foundationBox');
+
+canvas.width = 640;
+canvas.height = 480;
+
+// Foundation shades
+const foundationShades = [
+  { tone: 'mali', color: 'rgba(255,228,196,0.6)' },
+  { tone: 'gobi', color: 'rgba(241,194,125,0.6)' },
+  { tone: 'aruba', color: 'rgba(224,172,105,0.6)' },
+  { tone: 'punjab', color: 'rgba(198,134,66,0.6)' },
+  { tone: 'macao', color: 'rgba(160,102,50,0.6)' },
+  { tone: 'sahel', color: 'rgba(130,85,42,0.6)' }
+];
+
+// Helper functions
+function getAverageColor(ctx,x,y,w,h){
+  const data = ctx.getImageData(x,y,w,h).data;
+  let r=0,g=0,b=0,count=0;
+  for(let i=0;i<data.length;i+=4){ r+=data[i]; g+=data[i+1]; b+=data[i+2]; count++; }
+  return count? {r:r/count,g:g/count,b:b/count} : null;
+}
+
+function colorDiff(c1,c2){ return Math.abs(c1.r-c2.r)+Math.abs(c1.g-c2.g)+Math.abs(c1.b-c2.b); }
+
+function detectSkinType(color){
+  const brightness = (color.r+color.g+color.b)/3;
+  if(brightness>200) return "Dry/Light";
+  else if(brightness>120) return "Normal/Medium";
+  else return "Oily/Dark";
+}
+
+function getBestFoundation(avgColor){
+  let minDiff = Infinity;
+  let best = null;
+  foundationShades.forEach(f=>{
+    const fc = f.color.match(/\d+/g).map(Number);
+    const diff = colorDiff(avgColor,{r:fc[0],g:fc[1],b:fc[2]});
+    if(diff<minDiff){ minDiff=diff; best=f; }
+  });
+  return best;
+}
+
+// Start camera
+startBtn.onclick = async ()=>{
+  try{
+    const stream = await navigator.mediaDevices.getUserMedia({ video:{ width:640, height:480 } });
+    video.srcObject = stream;
+    video.style.display='block';
+    captureBtn.style.display='block';
+    startBtn.style.display='none';
+    renderLoop();
+  }catch(err){ alert('Camera access denied'); }
+};
+
+// Capture skin patch
+captureBtn.onclick = ()=>{
+  const ctx2 = canvas.getContext('2d');
+  const boxSize=150;
+  const x = canvas.width/2 - boxSize/2;
+  const y = canvas.height/2 - boxSize/2;
+
+  ctx2.drawImage(video,0,0,canvas.width,canvas.height);
+  const avg = getAverageColor(ctx2,x,y,boxSize,boxSize);
+  if(!avg){ alert('Cannot detect skin'); return; }
+
+  // Create patch photo
+  const tempCanvas = document.createElement('canvas');
+  tempCanvas.width=boxSize; tempCanvas.height=boxSize;
+  tempCanvas.getContext('2d').putImageData(ctx2.getImageData(x,y,boxSize,boxSize),0,0);
+  resultPhoto.src = tempCanvas.toDataURL();
+
+  // Hide camera
+  video.style.display='none';
+  captureBtn.style.display='none';
+
+  // Skin type and best foundation with brand name
+  const skinType = detectSkinType(avg);
+  const best = getBestFoundation(avg);
+  infoDiv.innerHTML = `Skin Type: <b>${skinType}</b> | Recommended Foundation: <b>${best.tone}</b> <br><small>by Ziya Daily Glow Foundation</small>`;
+
+  // Show only best foundation
+  foundationBox.innerHTML='';
+  const box = document.createElement('div');
+  box.className='colorBox';
+  box.style.background=best.color;
+  const label = document.createElement('div');
+  label.textContent=best.tone;
+  foundationBox.appendChild(box);
+  foundationBox.appendChild(label);
+};
+
+// Render loop with rectangle
+function renderLoop(){
+  const ctx2 = canvas.getContext('2d');
+  ctx2.drawImage(video,0,0,canvas.width,canvas.height);
+  const boxSize=150;
+  ctx2.strokeStyle='white';
+  ctx2.lineWidth=2;
+  ctx2.strokeRect(canvas.width/2 - boxSize/2, canvas.height/2 - boxSize/2, boxSize, boxSize);
+  requestAnimationFrame(renderLoop);
+}
+</script>
+
+</body>
+</html>
